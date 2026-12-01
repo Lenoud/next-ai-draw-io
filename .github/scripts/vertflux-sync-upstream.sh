@@ -49,10 +49,13 @@ for path in ${strict_paths[@]+"${strict_paths[@]}"}; do
   while IFS= read -r file; do
     [ -n "$file" ] && dropped_files+=("$file")
   done < <(git diff --name-only "$merge_base" "$upstream_sha" -- "$path")
+  # 先移除生产分支没有的文件（上游新增，或上游修改了本地已删除的文件），
+  # 否则这类“修改/删除”冲突会让下面的 restore 因未合并路径而失败。
+  while IFS= read -r file; do
+    [ -n "$file" ] && ! git cat-file -e "HEAD:$file" 2>/dev/null && git rm --quiet --force -- "$file"
+  done < <(git ls-files -- "$path" | sort -u)
   if git cat-file -e "HEAD:$path" 2>/dev/null; then
     git restore --source=HEAD --staged --worktree -- "$path"
-  elif git ls-files --error-unmatch "$path" >/dev/null 2>&1; then
-    git rm -r --quiet --force -- "$path"
   fi
 done
 
